@@ -3,42 +3,63 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
-use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\User;
+use App\Models\Views\ProductCatalogView;
+use App\Services\DatabaseObjectService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Throwable;
 
 class OrderController extends Controller
 {
+    public function __construct(
+        private readonly DatabaseObjectService $dbService
+    ) {}
+
     /**
-     * Show order form for a selected product.
-     * Requires user authentication as consumer (User Level 3) or Admin.
+     * Menampilkan form pemesanan kopi (1 paket = 1 kg) dengan harga efektif dari SQL View vw_product_catalog.
      */
     public function create(Request $request): View|RedirectResponse
     {
-        // 1. Cek apakah sudah login
         if (!Auth::check()) {
             return redirect()->route('login')
-                ->with('error', 'Silakan masuk (login) sebagai akun Konsumen terlebih dahulu untuk melakukan pemesanan biji kopi.');
+                ->with('error', 'Silakan masuk (login) terlebih dahulu untuk memesan paket biji kopi.');
         }
-
-        $productId = $request->query('product_id');
-        $selectedProduct = $productId ? Product::with('origin')->find($productId) : null;
-        $products = Product::with('origin')->where('stock', '>', 0)->get();
 
         /** @var User $user */
         $user = Auth::user();
 
-        return view('order.create', compact('selectedProduct', 'products', 'user'));
+        $catalogMap = ProductCatalogView::all()->keyBy('id');
+
+        $products = Product::with(['origin', 'category'])
+            ->where('stock', '>', 0)
+            ->orderBy('name')
+            ->get()
+            ->map(function (Product $product) use ($catalogMap) {
+                $viewRow = $catalogMap->get($product->id);
+                if ($viewRow) {
+                    $product->price = $viewRow->effective_price;
+                    $product->setAttribute('base_price', $viewRow->base_price);
+                    $product->setAttribute('has_active_discount', $viewRow->has_active_discount);
+                    $product->setAttribute('active_promo_name', $viewRow->active_promo_name);
+                }
+                return $product;
+            });
+
+        $selectedProductId = $request->query('product_id');
+        $selectedProduct = $selectedProductId
+            ? $products->firstWhere('id', (int) $selectedProductId)
+            : $products->first();
+
+        return view('order.create', compact('products', 'selectedProduct', 'user'));
     }
 
     /**
-     * Store new order in database.
+     * Menyimpan pesanan baru melalui Stored Procedure sp_place_coffee_order + DB Transaction.
+     * Pemotongan stok produk ditangani otomatis oleh Trigger trg_order_items_deduct_stock.
      */
     public function store(Request $request): RedirectResponse
     {
@@ -52,7 +73,7 @@ class OrderController extends Controller
 
         $validated = $request->validate([
             'product_id' => ['required', 'exists:products,id'],
-            'quantity_package' => ['required', 'integer', 'min:1'], // Minimum pemesanan 1 paket (1 kg)
+            'quantity_package' => ['required', 'integer', 'min:1'],
             'grind_size' => ['required', 'string', 'in:Biji Utuh,Giling Kasar (Cold Brew/French Press),Giling Sedang (V60/Filter),Giling Halus (Espresso/Tubruk)'],
             'recipient_name' => ['required', 'string', 'max:255'],
             'shipping_phone' => ['required', 'string', 'max:25', 'regex:/^[0-9+\s\-]+$/'],
@@ -61,67 +82,46 @@ class OrderController extends Controller
         ]);
 
         $product = Product::findOrFail($validated['product_id']);
-
         if ($product->stock < $validated['quantity_package']) {
-            return back()->with('error', "Maaf, stok varian {$product->name} tidak mencukupi (tersedia {$product->stock} paket 1kg).")->withInput();
+            return back()
+                ->with('error', "Maaf, stok varian {$product->name} tidak mencukupi (tersedia {$product->stock} paket 1kg).")
+                ->withInput();
         }
 
-        $unitPrice = $product->price;
-        $subtotal = $unitPrice * $validated['quantity_package'];
-
-        DB::beginTransaction();
         try {
-            // Generate order code
-            $orderCode = 'C3-' . date('Ymd') . '-' . strtoupper(Str::random(4));
-
-            $order = Order::create([
-                'order_code' => $orderCode,
+            $order = $this->dbService->placeOrderViaProcedure([
                 'user_id' => $user->id,
-                'total_amount' => $subtotal,
-                'status' => 'menunggu_pembayaran',
+                'product_id' => (int) $validated['product_id'],
+                'quantity_package' => (int) $validated['quantity_package'],
+                'grind_size' => $validated['grind_size'],
                 'recipient_name' => $validated['recipient_name'],
                 'shipping_phone' => $validated['shipping_phone'],
                 'shipping_address' => $validated['shipping_address'],
-                'customer_notes' => $validated['customer_notes'],
+                'customer_notes' => $validated['customer_notes'] ?? null,
             ]);
-
-            OrderItem::create([
-                'order_id' => $order->id,
-                'product_id' => $product->id,
-                'quantity_package' => $validated['quantity_package'],
-                'weight_per_package_kg' => 1.00, // 1 Paket = 1 kg
-                'unit_price' => $unitPrice,
-                'subtotal' => $subtotal,
-                'grind_size' => $validated['grind_size'],
-            ]);
-
-            // Kurangi stok produk
-            $product->decrement('stock', $validated['quantity_package']);
-
-            DB::commit();
 
             return redirect()->route('orders.show', $order)
-                ->with('success', "Pesanan {$order->order_code} berhasil dibuat! Silakan lakukan konfirmasi pembayaran.");
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return back()->with('error', 'Terjadi kesalahan saat memproses pesanan: ' . $e->getMessage())->withInput();
+                ->with('success', "Pesanan {$order->order_code} berhasil diproses melalui Stored Procedure sp_place_coffee_order! Silakan lakukan konfirmasi pembayaran.");
+        } catch (Throwable $e) {
+            return back()
+                ->with('error', 'Terjadi kesalahan saat memproses pesanan: ' . $e->getMessage())
+                ->withInput();
         }
     }
 
     /**
-     * Show order detail & invoice.
+     * Menampilkan detail pesanan & invoice.
      */
     public function show(Order $order): View
     {
         /** @var User $user */
         $user = Auth::user();
 
-        // Validasi akses: hanya pemilik pesanan, admin, atau kasir yang bisa melihat
         if (!$user->isAdmin() && !$user->isKasir() && $order->user_id !== $user->id) {
-            abort(403, 'Anda tidak berhak melihat pesanan ini.');
+            abort(403, 'Anda tidak memiliki akses untuk melihat pesanan ini.');
         }
 
-        $order->load(['user', 'items.product.origin']);
+        $order->load(['items.product.origin', 'user', 'verifier']);
 
         return view('order.show', compact('order'));
     }

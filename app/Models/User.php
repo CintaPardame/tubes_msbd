@@ -71,4 +71,14 @@ class User extends Authenticatable
             default => 'Konsumen / User (Level 3)',
         };
     }
+
+    public function getDatabaseRoleNameAttribute(): string
+    {
+        return match ($this->role) {
+            'admin' => 'c3_role_admin',
+            'kasir' => 'c3_role_kasir',
+            'petani' => 'c3_role_petani',
+            default => 'c3_role_konsumen',
+        };
+    }
 }

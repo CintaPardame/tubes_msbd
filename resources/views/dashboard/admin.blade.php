@@ -4,17 +4,6 @@
 
 @section('content')
 <div class="space-y-7">
-    {{-- Alerts --}}
-    @if(session('success'))
-        <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">
-            ✓ {{ session('success') }}
-        </div>
-    @endif
-    @if(session('error'))
-        <div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-800">
-            ✕ {{ session('error') }}
-        </div>
-    @endif
     @if(isset($errors) && $errors->any())
         <div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
             <ul class="list-disc pl-5 space-y-1">
@@ -35,8 +24,31 @@
             <h1 class="font-serif text-3xl font-bold text-forest">Selamat datang, {{ auth()->user()->name }}</h1>
             <p class="mt-1 text-sm text-stone-500">Manajemen mutu roasting, harga jual minimum, kontrol user, dan laporan finansial roastery.</p>
         </div>
-        <a href="{{ route('home') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-forest px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-forest-light">
-            <span>↗</span> Lihat Katalog
+        <div class="flex flex-wrap items-center gap-2.5">
+            <a href="{{ route('admin.msbd.index') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-amberCustom px-4 py-2.5 text-xs sm:text-sm font-bold text-forest-dark shadow-sm transition hover:bg-amber-400">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75"/></svg>
+                <span>Pusat MSBD & Recovery</span>
+            </a>
+            <a href="{{ route('home') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-forest px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm transition hover:bg-forest-light">
+                <span>Lihat Katalog</span>
+                <svg class="w-3.5 h-3.5 text-amberCustom" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 19.5 15-15m0 0H8.25m11.25 0v11.25"/></svg>
+            </a>
+        </div>
+    </section>
+
+    {{-- Banner Status Objek PostgreSQL MSBD --}}
+    <section class="rounded-2xl bg-forest p-5 text-cream shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+            <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                <span class="rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">PostgreSQL Connected</span>
+                <span class="text-xs text-amberCustom font-semibold">Sumber Metrik: <code>vw_financial_summary</code></span>
+            </div>
+            <p class="text-xs sm:text-sm text-cream/85">
+                Seluruh transaksi terintegrasi dengan <strong>4 Views</strong>, <strong>4 Functions</strong>, <strong>5 Stored Procedures</strong>, <strong>Triggers Otomatis</strong>, <strong>4 DB Roles</strong>, <strong>{{ $stats['total_audit_logs'] ?? 0 }} Audit Logs</strong>, dan <strong>{{ $stats['total_backups'] ?? 0 }} Titik Backup Recovery</strong>.
+            </p>
+        </div>
+        <a href="{{ route('admin.msbd.index') }}" class="shrink-0 rounded-xl border border-amberCustom/50 bg-forest-light px-4 py-2.5 text-xs font-bold text-amberCustom hover:bg-amberCustom hover:text-forest transition text-center">
+            Kelola Backup, Restore & Objek DB →
         </a>
     </section>
 

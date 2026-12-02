@@ -18,9 +18,9 @@
         </div>
 
         <div>
-            <a href="{{ route('orders.create') }}" class="px-6 py-3.5 rounded-full bg-amberCustom hover:bg-amber-400 text-forest font-bold text-xs uppercase tracking-wider shadow-lg transition-all inline-flex items-center gap-2">
-                <span>☕ Pesan Biji Kopi (1 kg) Baru</span>
-                <span>→</span>
+            <a href="{{ route('orders.create') }}" class="px-6 py-3.5 rounded-full bg-amberCustom hover:bg-amber-400 text-forest-dark font-bold text-xs uppercase tracking-wider shadow-lg transition-all inline-flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+                <span>Pesan Biji Kopi (1 kg)</span>
             </a>
         </div>
     </div>
@@ -74,10 +74,30 @@
                                     {{ $order->status_label }}
                                 </span>
                             </td>
-                            <td class="p-3.5 text-center">
-                                <a href="{{ route('orders.show', $order) }}" class="px-3 py-1.5 rounded-lg bg-forest hover:bg-forest-light text-cream font-medium text-[11px] transition-colors inline-block">
-                                    Lihat Nota / Bayar
-                                </a>
+                            <td class="p-3.5 text-center whitespace-nowrap">
+                                <div class="inline-flex items-center justify-center gap-2">
+                                    <a href="{{ route('orders.show', $order) }}"
+                                       class="h-8 px-3 rounded-lg bg-white hover:bg-stone-50 text-stone-700 border border-stone-200 shadow-sm font-semibold text-[11px] transition inline-flex items-center gap-1.5">
+                                        <svg class="w-3.5 h-3.5 text-stone-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
+                                        </svg>
+                                        <span>Detail Nota</span>
+                                    </a>
+                                    @if($order->status === 'dikirim')
+                                        <form action="{{ route('dashboard.order.status', $order) }}" method="POST" class="inline-flex" onsubmit="return confirm('Konfirmasi bahwa paket kopi {{ $order->order_code }} sudah Anda terima?')">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="status" value="selesai">
+                                            <button type="submit"
+                                                    class="h-8 px-3 rounded-lg bg-forest hover:bg-forest-light text-cream shadow-sm font-semibold text-[11px] transition inline-flex items-center gap-1.5">
+                                                <svg class="w-3.5 h-3.5 text-amberCustom" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                                                </svg>
+                                                <span>Pesanan Diterima</span>
+                                            </button>
+                                        </form>
+                                    @endif
+                                </div>
                             </td>
                         </tr>
                     @empty

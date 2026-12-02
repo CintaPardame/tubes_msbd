@@ -4,24 +4,13 @@
 
 @section('content')
 <div class="space-y-8">
-    {{-- Alerts --}}
-    @if(session('success'))
-        <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800 flex items-center justify-between gap-3">
-            <div class="flex items-center gap-2">
-                <span>✓</span>
-                <span>{{ session('success') }}</span>
-            </div>
-            @if(session('print_invoice_order_id'))
-                <a href="{{ route('kasir.invoice.print', session('print_invoice_order_id')) }}" target="_blank" class="px-3 py-1.5 bg-emerald-800 text-white rounded-xl text-xs font-bold hover:bg-emerald-900 transition flex items-center gap-1">
-                    <span>🖨️ Cetak Invoice Sekarang</span>
-                </a>
-            @endif
-        </div>
-    @endif
-
-    @if(session('error'))
-        <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-800">
-            ✕ {{ session('error') }}
+    @if(session('print_invoice_order_id'))
+        <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs sm:text-sm font-semibold text-emerald-900 flex items-center justify-between gap-3">
+            <span>Invoice resmi siap dicetak untuk transaksi yang baru saja Anda verifikasi.</span>
+            <a href="{{ route('kasir.invoice.print', session('print_invoice_order_id')) }}" target="_blank" class="px-3.5 py-2 bg-forest text-cream rounded-xl text-xs font-bold hover:bg-forest-light transition inline-flex items-center gap-1.5 shrink-0 shadow-sm">
+                <svg class="w-3.5 h-3.5 text-amberCustom" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659"/></svg>
+                <span>Cetak Invoice Sekarang</span>
+            </a>
         </div>
     @endif
 
@@ -29,19 +18,20 @@
     <div class="bg-forest text-cream p-6 sm:p-8 rounded-3xl shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
             <div class="mb-2 flex flex-wrap items-center gap-2">
-                <span class="rounded-full border border-blue-500/30 bg-blue-500/20 px-3 py-1 text-xs font-bold uppercase tracking-wider text-blue-300">
+                <span class="rounded-full border border-sky-400/30 bg-sky-500/20 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-sky-200">
                     Kasir Operasional · Level 2
                 </span>
-                <span class="rounded-full bg-amber-500/20 border border-amber-500/30 px-3 py-1 text-xs font-semibold text-amber-200">
+                <span class="rounded-full bg-amberCustom/20 border border-amberCustom/30 px-3 py-1 text-[11px] font-semibold text-amberCustom">
                     Validasi Keuangan & Pengiriman
                 </span>
             </div>
             <h1 class="font-serif font-bold text-2xl sm:text-3xl text-cream">Manajemen Pesanan, Resi & Tutup Buku</h1>
-            <p class="text-xs text-cream/70 mt-1">Verifikasi pembayaran masuk dari konsumen, terbitkan invoice resmi, input resi ekspedisi, dan rekap shift harian.</p>
+            <p class="text-xs text-cream/75 mt-1">Verifikasi pembayaran masuk dari konsumen, terbitkan invoice resmi, input resi ekspedisi, dan rekap shift harian.</p>
         </div>
         <div class="flex items-center gap-2">
-            <a href="#tutup-buku" class="px-4 py-2.5 rounded-xl bg-amberCustom text-forest font-bold text-xs hover:bg-amber-400 transition shadow-sm">
-                📋 Form Tutup Buku Hari Ini
+            <a href="#tutup-buku" class="px-4 py-2.5 rounded-xl bg-amberCustom text-forest-dark font-bold text-xs hover:bg-amber-400 transition shadow-sm inline-flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25Z"/></svg>
+                <span>Form Tutup Buku Hari Ini</span>
             </a>
         </div>
     </div>
@@ -235,13 +225,13 @@
                         <th class="p-3.5 text-right">Total</th>
                         <th class="p-3.5 text-center">Status</th>
                         <th class="p-3.5">Resi / Ekspedisi</th>
-                        <th class="p-3.5 text-center">Invoice Resmi</th>
+                        <th class="p-3.5 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-sand">
                     @forelse($orders as $order)
-                        <tr class="hover:bg-stone-50">
-                            <td class="p-3.5 font-bold font-mono text-forest">
+                        <tr class="hover:bg-stone-50/80 transition-colors">
+                            <td class="p-3.5 font-bold font-mono text-forest whitespace-nowrap">
                                 {{ $order->order_code }}
                                 <div class="text-[10px] text-stone-400 font-sans font-normal">{{ $order->created_at->format('d/m/Y H:i') }}</div>
                             </td>
@@ -254,15 +244,15 @@
                                     <div>• {{ $item->product->name }} ({{ $item->quantity_package }} kg)</div>
                                 @endforeach
                             </td>
-                            <td class="p-3.5 text-right font-serif font-bold text-forest">
+                            <td class="p-3.5 text-right font-serif font-bold text-forest whitespace-nowrap">
                                 Rp {{ number_format($order->total_amount, 0, ',', '.') }}
                             </td>
-                            <td class="p-3.5 text-center">
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border {{ $order->status_badge_color }}">
+                            <td class="p-3.5 text-center whitespace-nowrap">
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap {{ $order->status_badge_color }}">
                                     {{ $order->status_label }}
                                 </span>
                             </td>
-                            <td class="p-3.5">
+                            <td class="p-3.5 whitespace-nowrap">
                                 @if($order->tracking_number)
                                     <span class="font-semibold text-stone-800">{{ $order->courier_name }}</span>
                                     <div class="font-mono text-[10px] text-forest font-bold">{{ $order->tracking_number }}</div>
@@ -270,10 +260,43 @@
                                     <span class="text-stone-400 text-[11px]">-</span>
                                 @endif
                             </td>
-                            <td class="p-3.5 text-center">
-                                <a href="{{ route('kasir.invoice.print', $order) }}" target="_blank" class="px-2.5 py-1 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg text-xs font-bold transition inline-flex items-center gap-1 border border-emerald-200">
-                                    <span>🖨️ Cetak</span>
-                                </a>
+                            <td class="p-3.5 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center justify-end gap-2">
+                                    <a href="{{ route('kasir.invoice.print', $order) }}" target="_blank"
+                                       class="h-8 px-3 rounded-lg bg-white hover:bg-stone-50 text-stone-700 border border-stone-200/90 shadow-sm text-[11px] font-semibold transition inline-flex items-center gap-1.5">
+                                        <svg class="w-3.5 h-3.5 text-stone-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Z" />
+                                        </svg>
+                                        <span>Invoice</span>
+                                    </a>
+                                    @if($order->status === 'dikirim')
+                                        <form action="{{ route('dashboard.order.status', $order) }}" method="POST" class="inline-flex" onsubmit="return confirm('Tandai pesanan {{ $order->order_code }} sebagai Selesai?')">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="status" value="selesai">
+                                            <button type="submit"
+                                                    class="h-8 px-3 rounded-lg bg-forest hover:bg-forest-light text-cream shadow-sm text-[11px] font-semibold transition inline-flex items-center gap-1.5">
+                                                <svg class="w-3.5 h-3.5 text-amberCustom" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                                                </svg>
+                                                <span>Selesai</span>
+                                            </button>
+                                        </form>
+                                    @elseif($order->status === 'menunggu_pembayaran')
+                                        <form action="{{ route('dashboard.order.status', $order) }}" method="POST" class="inline-flex" onsubmit="return confirm('Batalkan pesanan {{ $order->order_code }}? Stok paket kopi akan otomatis dikembalikan oleh Trigger PostgreSQL.')">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="status" value="dibatalkan">
+                                            <button type="submit"
+                                                    class="h-8 px-3 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 shadow-sm text-[11px] font-semibold transition inline-flex items-center gap-1.5">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                                                </svg>
+                                                <span>Batalkan</span>
+                                            </button>
+                                        </form>
+                                    @endif
+                                </div>
                             </td>
                         </tr>
                     @empty

@@ -2,66 +2,97 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\DailyCashierSummary;
 use App\Models\Order;
+use App\Models\User;
+use App\Services\DatabaseObjectService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use Throwable;
 
 class KasirController extends Controller
 {
+    public function __construct(
+        private readonly DatabaseObjectService $dbService
+    ) {}
+
     /**
-     * Fitur 1: Konfirmasi Pembayaran (Sekali Klik)
-     * Kasir melihat bukti pembayaran / transfer konsumen,
-     * mengonfirmasi -> status menjadi 'diproses_kasir' dan invoice resmi tercetak/diterbitkan.
+     * Fitur 1: Konfirmasi Pembayaran dengan DB Transaction + Audit Trigger.
      */
     public function confirmPayment(Request $request, Order $order): RedirectResponse
     {
-        /** @var \App\Models\User $user */
+        /** @var User $user */
         $user = Auth::user();
 
         if (!$user->isKasir() && !$user->isAdmin()) {
             abort(403, 'Hanya Kasir atau Admin yang dapat memvalidasi pembayaran.');
         }
 
-        $order->update([
-            'status' => 'diproses_kasir',
-            'paid_at' => now(),
-            'verified_by' => $user->id,
-        ]);
+        DB::beginTransaction();
+        try {
+            DB::statement("SELECT set_config('app.current_user_id', ?, true)", [(string) $user->id]);
 
-        return back()->with('success', "Pembayaran untuk pesanan {$order->order_code} berhasil dikonfirmasi! Status kini 'Diproses Kasir' dan invoice resmi telah diterbitkan.")
-                     ->with('print_invoice_order_id', $order->id);
+            $order->update([
+                'status' => 'diproses_kasir',
+                'paid_at' => now(),
+                'verified_by' => $user->id,
+            ]);
+
+            DB::commit();
+
+            return back()
+                ->with('success', "Pembayaran pesanan {$order->order_code} berhasil dikonfirmasi! Status kini 'Diproses Kasir' dan invoice resmi siap dicetak.")
+                ->with('print_invoice_order_id', $order->id);
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return back()->with('error', 'Gagal mengonfirmasi pembayaran: ' . $e->getMessage());
+        }
     }
 
     /**
-     * Upload Bukti Pembayaran (oleh Konsumen atau Kasir yang menerima slip manual).
+     * Upload Bukti Pembayaran dengan DB Transaction.
      */
     public function uploadPaymentProof(Request $request, Order $order): RedirectResponse
     {
+        /** @var User $user */
+        $user = Auth::user();
+
+        if (!$user->isAdmin() && !$user->isKasir() && $order->user_id !== $user->id) {
+            abort(403, 'Anda tidak memiliki akses untuk mengunggah bukti pembayaran pesanan ini.');
+        }
+
         $request->validate([
             'payment_proof' => ['required', 'image', 'mimes:jpeg,png,jpg,webp', 'max:3072'],
         ]);
 
-        if ($request->hasFile('payment_proof')) {
-            $path = $request->file('payment_proof')->store('payment_proofs', 'public');
-            $order->update([
-                'payment_proof' => $path,
-            ]);
-        }
+        DB::beginTransaction();
+        try {
+            DB::statement("SELECT set_config('app.current_user_id', ?, true)", [(string) $user->id]);
 
-        return back()->with('success', "Bukti pembayaran untuk pesanan {$order->order_code} berhasil diunggah.");
+            if ($request->hasFile('payment_proof')) {
+                $path = $request->file('payment_proof')->store('payment_proofs', 'public');
+                $order->update([
+                    'payment_proof' => $path,
+                ]);
+            }
+
+            DB::commit();
+            return back()->with('success', "Bukti pembayaran untuk pesanan {$order->order_code} berhasil diunggah.");
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return back()->with('error', 'Gagal mengunggah bukti pembayaran: ' . $e->getMessage());
+        }
     }
 
     /**
-     * Fitur 2: Input Resi Ekspedisi & Serah Terima Pengiriman
-     * Kasir menginput nomor resi (JNE/J&T/Kurir Roastery) dan mengubah status menjadi Sedang Dikirim.
+     * Fitur 2: Input Resi Ekspedisi & Serah Terima Pengiriman dengan DB Transaction.
      */
     public function updateShipping(Request $request, Order $order): RedirectResponse
     {
-        /** @var \App\Models\User $user */
+        /** @var User $user */
         $user = Auth::user();
 
         if (!$user->isKasir() && !$user->isAdmin()) {
@@ -73,23 +104,32 @@ class KasirController extends Controller
             'tracking_number' => ['required', 'string', 'max:150'],
         ]);
 
-        $order->update([
-            'courier_name' => $validated['courier_name'],
-            'tracking_number' => $validated['tracking_number'],
-            'status' => 'dikirim',
-            'shipped_at' => now(),
-        ]);
+        DB::beginTransaction();
+        try {
+            DB::statement("SELECT set_config('app.current_user_id', ?, true)", [(string) $user->id]);
 
-        return back()->with('success', "Resi {$validated['courier_name']} ({$validated['tracking_number']}) berhasil diinput. Pesanan {$order->order_code} kini berstatus 'Sedang Dikirim'.");
+            $order->update([
+                'courier_name' => $validated['courier_name'],
+                'tracking_number' => $validated['tracking_number'],
+                'status' => 'dikirim',
+                'shipped_at' => now(),
+            ]);
+
+            DB::commit();
+
+            return back()->with('success', "Resi {$validated['courier_name']} ({$validated['tracking_number']}) berhasil disimpan. Pesanan {$order->order_code} kini berstatus 'Sedang Dikirim'.");
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return back()->with('error', 'Gagal memperbarui resi pengiriman: ' . $e->getMessage());
+        }
     }
 
     /**
-     * Fitur 3: Rekap Tutup Buku Kasir Harian (Daily Cashier Summary)
-     * Rekap total transaksi yang diproses shift hari itu untuk diserahkan ke Admin.
+     * Fitur 3: Rekap Tutup Buku Kasir Harian melalui Stored Procedure sp_close_cashier_shift.
      */
     public function closeShift(Request $request): RedirectResponse
     {
-        /** @var \App\Models\User $user */
+        /** @var User $user */
         $user = Auth::user();
 
         if (!$user->isKasir() && !$user->isAdmin()) {
@@ -97,38 +137,36 @@ class KasirController extends Controller
         }
 
         $today = Carbon::today();
+        $notes = $request->input('notes') ?: ('Tutup buku shift harian kasir per tanggal ' . $today->translatedFormat('d F Y'));
 
-        // Hitung total transaksi yang diproses oleh kasir hari ini (yang statusnya diproses_kasir, dikirim, atau selesai)
-        $processedOrders = Order::whereDate('paid_at', $today)
-            ->whereIn('status', ['diproses_kasir', 'dikirim', 'selesai'])
-            ->get();
+        try {
+            $result = $this->dbService->closeCashierShiftViaProcedure(
+                $user->id,
+                $today->toDateString(),
+                $notes
+            );
 
-        $totalTransactions = $processedOrders->count();
-        $totalRevenue = (float) $processedOrders->sum('total_amount');
-
-        $notes = $request->input('notes', 'Tutup buku shift harian kasir per tanggal ' . $today->translatedFormat('d F Y'));
-
-        $summary = DailyCashierSummary::updateOrCreate(
-            [
-                'cashier_id' => $user->id,
-                'closing_date' => $today->toDateString(),
-            ],
-            [
-                'total_transactions' => $totalTransactions,
-                'total_revenue' => $totalRevenue,
-                'notes' => $notes,
-                'status' => 'submitted_to_admin',
-            ]
-        );
-
-        return back()->with('success', "Tutup buku shift harian berhasil disimpan & diserahkan ke Admin! Total: {$totalTransactions} transaksi (Rp " . number_format($totalRevenue, 0, ',', '.') . ").");
+            return back()->with(
+                'success',
+                "Tutup buku shift berhasil diproses via sp_close_cashier_shift! Total: {$result['total_transactions']} transaksi (Rp " . number_format($result['total_revenue'], 0, ',', '.') . ').'
+            );
+        } catch (Throwable $e) {
+            return back()->with('error', 'Gagal memproses tutup buku shift: ' . $e->getMessage());
+        }
     }
 
     /**
-     * Cetak Invoice Resmi (Struk / Faktur Pembelian)
+     * Cetak Invoice Resmi (Struk / Faktur Pembelian).
      */
     public function printInvoice(Order $order): View
     {
+        /** @var User $user */
+        $user = Auth::user();
+
+        if (!$user->isAdmin() && !$user->isKasir() && $order->user_id !== $user->id) {
+            abort(403, 'Akses cetak invoice ditolak.');
+        }
+
         $order->load(['user', 'items.product.origin', 'verifier']);
         return view('order.invoice', compact('order'));
     }

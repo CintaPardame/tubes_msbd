@@ -28,8 +28,8 @@ class CoffeeShopSeeder extends Seeder
                 'password' => Hash::make('password'),
                 'role' => 'admin',
                 'level' => 1,
-                'phone' => '+62 812-3456-7890',
-                'address' => 'Kantor Pusat C3 Roastery, Bandung',
+                'phone' => '+62 823-2083-4007',
+                'address' => 'Jl. Sembada III No. 19, Kecamatan Medan Selayang, Kota Medan, Sumatera Utara',
             ]
         );
 
@@ -41,7 +41,7 @@ class CoffeeShopSeeder extends Seeder
                 'role' => 'kasir',
                 'level' => 2,
                 'phone' => '+62 813-4567-8901',
-                'address' => 'Outlet Roastery C3, Bandung',
+                'address' => 'Jl. Sembada III No. 19, Kecamatan Medan Selayang, Kota Medan, Sumatera Utara',
             ]
         );
 
@@ -83,9 +83,9 @@ class CoffeeShopSeeder extends Seeder
                     'Melakukan proses kurasi dan pemanggangan (roasting) berstandar presisi tinggi untuk menjaga karakter rasa unik setiap origin.',
                     'Menghadirkan pengalaman menikmati kopi spesialti yang ramah, inklusif, dan mengedukasi masyarakat.',
                 ],
-                'phone' => '+62 812-3456-7890', // Nomor WA Owner/Admin
+                'phone' => '+62 823-2083-4007', // Nomor WA Owner/Admin
                 'email' => 'owner@c3coffee.com',
-                'address' => 'Jl. Harmoni Kopi No. 3, Bandung, Jawa Barat, Indonesia',
+                'address' => 'Jl. Sembada III No. 19, Kecamatan Medan Selayang, Kota Medan, Sumatera Utara',
                 'instagram' => '@circleconcordia.coffee',
             ]
         );

@@ -6,20 +6,22 @@ use App\Models\Origin;
 use App\Models\SupplyBatch;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class SupplyBatchController extends Controller
 {
     public function index()
     {
-        abort_unless(Auth::user()?->role === 'petani', 403);
+        abort_unless(in_array(Auth::user()?->role, ['petani', 'admin'], true), 403);
 
         $origins = Origin::orderBy('name')->get();
 
-        $supplyBatches = SupplyBatch::with('origin')
-            ->where('user_id', Auth::id())
-            ->where('status', 'tersedia')
-            ->latest()
-            ->get();
+        $query = SupplyBatch::with('origin')->latest();
+        if (Auth::user()?->role === 'petani') {
+            $query->where('user_id', Auth::id());
+        }
+        $supplyBatches = $query->get();
 
         return view('petani.pasokan-panen', compact(
             'origins',
@@ -29,7 +31,7 @@ class SupplyBatchController extends Controller
 
     public function store(Request $request)
     {
-       abort_unless(Auth::user()?->role === 'petani', 403);
+        abort_unless(in_array(Auth::user()?->role, ['petani', 'admin'], true), 403);
 
         $validated = $request->validate([
             'origin_id' => 'required|exists:origins,id',
@@ -39,18 +41,28 @@ class SupplyBatchController extends Controller
             'quantity_kg' => 'required|numeric|min:0.01|max:99999999.99',
         ]);
 
-        SupplyBatch::create([
-            'user_id' => Auth::id(),
-            'origin_id' => $validated['origin_id'],
-            'variety' => $validated['variety'],
-            'process_method' => $validated['process_method'],
-            'harvest_date' => $validated['harvest_date'],
-            'quantity_kg' => $validated['quantity_kg'],
-            'status' => 'tersedia',
-        ]);
+        DB::beginTransaction();
+        try {
+            DB::statement("SELECT set_config('app.current_user_id', ?, true)", [(string) Auth::id()]);
 
-  return redirect()
-    ->route('petani.pasokan-panen')
-    ->with('success', 'Pasokan panen berhasil dicatat.');
+            SupplyBatch::create([
+                'user_id' => Auth::id(),
+                'origin_id' => $validated['origin_id'],
+                'variety' => $validated['variety'],
+                'process_method' => $validated['process_method'],
+                'harvest_date' => $validated['harvest_date'],
+                'quantity_kg' => $validated['quantity_kg'],
+                'status' => 'tersedia',
+            ]);
+
+            DB::commit();
+
+            return redirect()
+                ->route('petani.pasokan-panen')
+                ->with('success', 'Pasokan panen berhasil dicatat ke database.');
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return back()->with('error', 'Gagal menyimpan pasokan panen: ' . $e->getMessage())->withInput();
+        }
     }
 }

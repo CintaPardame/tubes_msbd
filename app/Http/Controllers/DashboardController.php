@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Category;
+use App\Models\DailyCashierSummary;
+use App\Models\DatabaseAuditLog;
+use App\Models\DatabaseBackup;
 use App\Models\Order;
 use App\Models\Origin;
 use App\Models\Product;
@@ -10,15 +12,27 @@ use App\Models\Promotion;
 use App\Models\RoastingBatch;
 use App\Models\Supply;
 use App\Models\User;
+use App\Models\Views\FinancialSummaryView;
+use App\Models\Views\OrderDetailView;
+use App\Models\Views\ProductCatalogView;
+use App\Models\Views\SupplyChainView;
+use App\Services\DatabaseObjectService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use Throwable;
 
 class DashboardController extends Controller
 {
+    public function __construct(
+        private readonly DatabaseObjectService $dbService
+    ) {}
+
     /**
-     * Route user to their corresponding role dashboard.
+     * Mengarahkan user ke dashboard sesuai role & level hak akses.
      */
     public function index(): View|RedirectResponse
     {
@@ -37,43 +51,47 @@ class DashboardController extends Controller
     }
 
     /**
-     * Admin Dashboard (Level 1).
+     * Admin Dashboard (Level 1) — Membaca metrik dari SQL View vw_financial_summary & vw_supply_chain_overview.
      */
     private function adminDashboard(): View
     {
-        $totalRevenue = (float) Order::where('status', '!=', 'dibatalkan')->sum('total_amount');
-        $totalFarmerCost = (float) Supply::where('status', 'disetujui')->sum('total_purchase_cost');
-        $totalRoastingCost = (float) RoastingBatch::sum('roasting_cost');
-        $netProfit = $totalRevenue - ($totalFarmerCost + $totalRoastingCost);
+        $summaryView = FinancialSummaryView::first();
 
         $stats = [
-            'total_users' => User::count(),
-            'total_orders' => Order::count(),
-            'total_revenue' => $totalRevenue,
-            'total_farmer_cost' => $totalFarmerCost,
-            'total_roasting_cost' => $totalRoastingCost,
-            'net_profit' => $netProfit,
-            'total_products' => Product::count(),
-            'total_origins' => Origin::count(),
-            'total_batches' => RoastingBatch::count(),
-            'total_supplies_pending' => Supply::where('status', 'menunggu')->count(),
+            'total_users' => (int) ($summaryView->total_users ?? User::count()),
+            'total_orders' => (int) ($summaryView->total_orders ?? Order::count()),
+            'total_revenue' => (float) ($summaryView->total_revenue ?? 0),
+            'total_farmer_cost' => (float) ($summaryView->total_farmer_cost ?? 0),
+            'total_roasting_cost' => (float) ($summaryView->total_roasting_cost ?? 0),
+            'net_profit' => (float) ($summaryView->net_profit ?? 0),
+            'total_products' => (int) ($summaryView->total_products ?? Product::count()),
+            'total_origins' => (int) ($summaryView->total_origins ?? Origin::count()),
+            'total_batches' => (int) ($summaryView->total_batches ?? RoastingBatch::count()),
+            'total_supplies_pending' => (int) ($summaryView->total_supplies_pending ?? 0),
+            'total_stock_packages' => (int) ($summaryView->total_stock_packages ?? Product::sum('stock')),
+            'total_backups' => DatabaseBackup::count(),
+            'total_audit_logs' => DatabaseAuditLog::count(),
         ];
 
         $users = User::orderBy('level')->orderBy('role')->get();
         $recentOrders = Order::with(['user', 'items.product'])->latest()->take(8)->get();
-        $products = Product::with(['origin', 'promotions'])->get();
+        $products = Product::with(['origin', 'promotions'])->orderBy('name')->get();
+        $catalogView = ProductCatalogView::orderBy('name')->get();
         $supplies = Supply::with(['user', 'approver'])->latest()->take(10)->get();
-        $approvedSupplies = Supply::where('status', 'disetujui')->latest()->get();
+        $supplyChainView = SupplyChainView::orderByDesc('created_at')->take(10)->get();
+        $approvedSupplies = Supply::with('user')->where('status', 'disetujui')->latest()->get();
         $promotions = Promotion::with('product')->latest()->get();
         $recentBatches = RoastingBatch::with(['product', 'supply'])->latest()->take(5)->get();
-        $cashierSummaries = \App\Models\DailyCashierSummary::with('cashier')->latest()->take(10)->get();
+        $cashierSummaries = DailyCashierSummary::with('cashier')->latest()->take(10)->get();
 
         return view('dashboard.admin', compact(
             'stats',
             'users',
             'recentOrders',
             'products',
+            'catalogView',
             'supplies',
+            'supplyChainView',
             'approvedSupplies',
             'promotions',
             'recentBatches',
@@ -82,11 +100,12 @@ class DashboardController extends Controller
     }
 
     /**
-     * Kasir Dashboard (Level 2).
+     * Kasir Dashboard (Level 2) — Memanggil SQL Function fn_get_cashier_daily_stats & View vw_order_details.
      */
     private function kasirDashboard(): View
     {
         $orders = Order::with(['user', 'items.product', 'verifier'])->latest()->get();
+        $orderDetailsView = OrderDetailView::orderByDesc('created_at')->get();
 
         $stats = [
             'pending' => Order::where('status', 'menunggu_pembayaran')->count(),
@@ -95,62 +114,89 @@ class DashboardController extends Controller
             'completed' => Order::where('status', 'selesai')->count(),
         ];
 
-        // Hitung shift kasir hari ini
-        $today = \Carbon\Carbon::today();
-        $todayProcessed = Order::whereDate('paid_at', $today)
-            ->whereIn('status', ['diproses_kasir', 'dikirim', 'selesai'])
-            ->get();
+        $today = Carbon::today();
+        $todayStats = $this->dbService->getCashierDailyStats($today->toDateString());
 
-        $todayStats = [
-            'count' => $todayProcessed->count(),
-            'revenue' => (float) $todayProcessed->sum('total_amount'),
-        ];
+        $dailySummaries = DailyCashierSummary::with('cashier')->latest()->take(5)->get();
+        $todaySummary = DailyCashierSummary::whereDate('closing_date', $today)->first();
 
-        $dailySummaries = \App\Models\DailyCashierSummary::with('cashier')->latest()->take(5)->get();
-        $todaySummary = \App\Models\DailyCashierSummary::whereDate('closing_date', $today)->first();
-
-        return view('dashboard.kasir', compact('orders', 'stats', 'todayStats', 'dailySummaries', 'todaySummary'));
+        return view('dashboard.kasir', compact(
+            'orders',
+            'orderDetailsView',
+            'stats',
+            'todayStats',
+            'dailySummaries',
+            'todaySummary'
+        ));
     }
 
     /**
-     * Update order status by Kasir or Admin.
+     * Update status pesanan dengan DB Transaction.
+     * Jika status menjadi 'dibatalkan', Trigger trg_orders_restore_stock_on_cancel otomatis mengembalikan stok!
      */
     public function updateOrderStatus(Request $request, Order $order): RedirectResponse
     {
         /** @var User $user */
         $user = Auth::user();
 
-        if (!$user->isAdmin() && !$user->isKasir()) {
-            abort(403, 'Akses ditolak. Hanya Kasir atau Admin yang dapat memperbarui status pesanan.');
-        }
-
         $validated = $request->validate([
             'status' => ['required', 'in:menunggu_pembayaran,diproses_kasir,dikirim,selesai,dibatalkan'],
         ]);
 
-        $order->update(['status' => $validated['status']]);
+        $isOwnerCompleting = $order->user_id === $user->id
+            && $order->status === 'dikirim'
+            && $validated['status'] === 'selesai';
 
-        return back()->with('success', "Status pesanan {$order->order_code} berhasil diperbarui menjadi {$order->status_label}.");
+        if (!$user->isAdmin() && !$user->isKasir() && !$isOwnerCompleting) {
+            abort(403, 'Akses ditolak. Hanya Kasir/Admin atau pemilik pesanan (saat barang diterima) yang dapat memperbarui status.');
+        }
+
+        DB::beginTransaction();
+        try {
+            DB::statement("SELECT set_config('app.current_user_id', ?, true)", [(string) $user->id]);
+            $order->update(['status' => $validated['status']]);
+            DB::commit();
+
+            $extra = $validated['status'] === 'dibatalkan'
+                ? ' Stok paket kopi otomatis dikembalikan oleh Trigger PostgreSQL.'
+                : '';
+
+            return back()->with('success', "Status pesanan {$order->order_code} diperbarui menjadi {$order->status_label}.{$extra}");
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return back()->with('error', 'Gagal memperbarui status pesanan: ' . $e->getMessage());
+        }
     }
 
     /**
-     * Petani / Produsen Dashboard (Level 2).
+     * Petani Dashboard (Level 2) — Memanggil SQL Function fn_get_farmer_summary & View vw_supply_chain_overview.
      */
     private function petaniDashboard(): View
     {
-        $origins = Origin::withCount('products')->get();
-        $products = Product::with(['origin', 'category'])->get();
-        
-        $totalStockKg = Product::sum('stock'); // Karena per paket adalah 1kg
-        $totalSalesPackages = Order::where('status', '!=', 'dibatalkan')
-            ->join('order_items', 'orders.id', '=', 'order_items.order_id')
-            ->sum('order_items.quantity_package');
+        /** @var User $user */
+        $user = Auth::user();
 
-        return view('dashboard.petani', compact('origins', 'products', 'totalStockKg', 'totalSalesPackages'));
+        $origins = Origin::withCount('products')->get();
+        $products = Product::with(['origin', 'category'])->orderBy('name')->get();
+
+        $totalStockKg = (int) Product::sum('stock');
+        $totalSalesPackages = (int) OrderDetailView::where('status', '!=', 'dibatalkan')->sum('total_packages_kg');
+
+        $farmerStats = $this->dbService->getFarmerSummary($user->id);
+        $mySupplyChain = SupplyChainView::where('farmer_id', $user->id)->orderByDesc('created_at')->take(8)->get();
+
+        return view('dashboard.petani', compact(
+            'origins',
+            'products',
+            'totalStockKg',
+            'totalSalesPackages',
+            'farmerStats',
+            'mySupplyChain'
+        ));
     }
 
     /**
-     * User / Konsumen Dashboard (Level 3).
+     * Konsumen Dashboard (Level 3) — Membaca riwayat pesanan & View vw_product_catalog.
      */
     private function userDashboard(): View
     {
@@ -162,7 +208,19 @@ class DashboardController extends Controller
             ->latest()
             ->get();
 
-        $popularProducts = Product::where('is_popular', true)->take(4)->get();
+        $catalogMap = ProductCatalogView::all()->keyBy('id');
+
+        $popularProducts = Product::with(['origin', 'category'])
+            ->where('is_popular', true)
+            ->get()
+            ->map(function (Product $p) use ($catalogMap) {
+                $v = $catalogMap->get($p->id);
+                if ($v) {
+                    $p->setAttribute('effective_price', $v->effective_price);
+                    $p->setAttribute('has_active_discount', $v->has_active_discount);
+                }
+                return $p;
+            });
 
         return view('dashboard.user', compact('myOrders', 'popularProducts'));
     }
